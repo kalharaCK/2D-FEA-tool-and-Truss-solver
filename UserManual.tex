@@ -1,0 +1,189 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{amsmath}
+
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+
+\lstset{
+    backgroundcolor=\color{backcolour},   
+    commentstyle=\color{codegreen},
+    keywordstyle=\color{magenta},
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codepurple},
+    basicstyle=\ttfamily\footnotesize,
+    breakatwhitespace=false,         
+    breaklines=true,                 
+    captionpos=b,                    
+    keepspaces=true,                 
+    numbers=left,                    
+    numbersep=5pt,                  
+    showspaces=false,                
+    showstringspaces=false,
+    showtabs=false,                  
+    tabsize=2
+}
+
+\title{TrussSolver 2D: Comprehensive User Manual}
+\author{FEA Structural Engine Team}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\tableofcontents
+\newpage
+
+\section{Introduction}
+TrussSolver 2D is a professional-grade Finite Element Analysis (FEA) tool designed for structural engineers and students. It allows for the modeling and analysis of 2D truss structures and polygonal mesh elements under various loading and boundary conditions. This manual provides a detailed guide on using the application and a deep dive into the underlying source code.
+
+\section{Interface Deep Dive}
+The application features a modern, dark-themed interface optimized for productivity.
+
+\subsection{Header Controls}
+\begin{itemize}
+    \item \textbf{Load Example}: Resets the workspace with a pre-configured "Plate with Hole" example.
+    \item \textbf{RUN SOLVER}: Triggers the FEA engine to calculate displacements and stresses.
+\end{itemize}
+
+\subsection{Left Sidebar: Structural Definition}
+The left sidebar is where you define the geometry and properties of your structure.
+\begin{itemize}
+    \item \textbf{Nodes}: Define the points in space. Each node has X/Y coordinates, external forces ($F_x, F_y$), and boundary conditions (Fix X, Fix Y).
+    \item \textbf{Elements (Truss)}: Define 1D members connecting two nodes. You can specify Young's Modulus ($E$), Area ($A$), and Density ($\rho$).
+    \item \textbf{Mesh Elements}: Define 2D polygonal regions. You can add nodes to create triangles, quads, or complex polygons. Properties include Thickness ($t$), Poisson's Ratio ($v$), and Density ($\rho$).
+\end{itemize}
+
+\subsection{Center Canvas: Visualization}
+The interactive canvas uses HTML5 Canvas for high-performance rendering.
+\begin{itemize}
+    \item \textbf{Pan/Zoom}: Use the mouse wheel to zoom and click-drag to pan.
+    \item \textbf{Deformed Shape}: After solving, the canvas shows the deformed structure in color.
+    \item \textbf{Stress Heatmap}: Mesh elements are colored based on Von Mises stress intensity.
+\end{itemize}
+
+\subsection{Right Sidebar: Analysis Results}
+\begin{itemize}
+    \item \textbf{Displacements}: Shows the calculated movement of each node in millimeters.
+    \item \textbf{Member Forces}: Lists the axial force in each truss member (Red for Tension, Blue for Compression).
+    \item \textbf{Mesh Stresses}: Reports the Maximum and Average Von Mises stress for each polygonal region.
+    \item \textbf{Reactions}: Shows the forces at fixed supports required to maintain equilibrium.
+\end{itemize}
+
+\section{Line-by-Line Engine Code Explanation}
+The FEA engine is implemented in \texttt{src/engine/fea.ts}. Below is a granular breakdown of the \texttt{solveFEA} function.
+
+\subsection{Initialization and Mapping}
+\begin{lstlisting}[language=TypeScript]
+export function solveFEA(nodes: Node[], elements: Element[], meshElements: MeshElement[] = []): FEAResult {
+  const numNodes = nodes.length;
+  const numDOFs = numNodes * 2;
+  
+  if (numNodes === 0) throw new Error("No nodes defined.");
+
+  const nodeMap = new Map<number, number>();
+  nodes.forEach((n, i) => nodeMap.set(n.id, i));
+\end{lstlisting}
+\textbf{Detailed Breakdown}:
+\begin{itemize}
+    \item \textbf{Line 44}: Function entry point. Accepts arrays of nodes, truss elements, and mesh elements.
+    \item \textbf{Line 45-46}: Calculates the number of nodes and total degrees of freedom (2 per node for 2D).
+    \item \textbf{Line 48}: Safety check to ensure at least one node exists.
+    \item \textbf{Line 50-51}: Initializes a \texttt{Map} and populates it with Node IDs as keys and their array indices as values. This is critical for mapping user-defined IDs to matrix indices.
+\end{itemize}
+
+\subsection{Matrix Allocation}
+\begin{lstlisting}[language=TypeScript]
+  let K_global = math.zeros(numDOFs, numDOFs) as math.Matrix;
+  let F_global = math.zeros(numDOFs) as math.Matrix;
+\end{lstlisting}
+\textbf{Detailed Breakdown}:
+\begin{itemize}
+    \item \textbf{Line 53}: Allocates a $2N \times 2N$ sparse-ready matrix for the global stiffness.
+    \item \textbf{Line 54}: Allocates a $2N$ length vector for the global forces.
+\end{itemize}
+
+\subsection{Truss Element Assembly}
+\begin{lstlisting}[language=TypeScript]
+  elements.forEach((el) => {
+    const idx1 = nodeMap.get(el.node1);
+    const idx2 = nodeMap.get(el.node2);
+    // ...
+    const L = Math.sqrt((n2.x - n1.x) ** 2 + (n2.y - n1.y) ** 2);
+    const c = (n2.x - n1.x) / L;
+    const s = (n2.y - n1.y) / L;
+    const k_val = (el.E * el.A) / L;
+    const k_local = math.multiply(math.matrix([
+      [c * c, c * s, -c * c, -c * s],
+      [c * s, s * s, -c * s, -s * s],
+      [-c * c, -c * s, c * c, c * s],
+      [-c * s, -s * s, c * s, s * s]
+    ]), k_val);
+\end{lstlisting}
+\textbf{Detailed Breakdown}:
+\begin{itemize}
+    \item \textbf{Line 59-62}: Retrieves indices for the two nodes connected by the truss member.
+    \item \textbf{Line 66}: Calculates the Euclidean length of the member.
+    \item \textbf{Line 69-70}: Calculates the direction cosines ($\cos \theta, \sin \theta$).
+    \item \textbf{Line 71}: Calculates the axial stiffness coefficient $EA/L$.
+    \item \textbf{Line 72-77}: Constructs the $4 \times 4$ local stiffness matrix in global coordinates.
+\end{itemize}
+
+\subsection{Mesh Element Assembly}
+\begin{lstlisting}[language=TypeScript]
+  meshElements.forEach((el) => {
+    for (let i = 1; i < el.nodes.length - 1; i++) {
+      const triNodeIds = [el.nodes[0], el.nodes[i], el.nodes[i+1]];
+      // ... CST Math ...
+      const B = math.multiply(math.matrix([[b1, 0, b2, 0, b3, 0], [0, g1, 0, g2, 0, g3], [g1, b1, g2, b2, g3, b3]]), 1 / (2 * Area));
+      const D = math.multiply(math.matrix([[1, el.v, 0], [el.v, 1, 0], [0, 0, (1 - el.v) / 2]]), el.E / (1 - el.v ** 2));
+      const Ke = math.multiply(math.multiply(math.multiply(Bt, D), B), el.t * Area);
+\end{lstlisting}
+\textbf{Detailed Breakdown}:
+\begin{itemize}
+    \item \textbf{Line 94}: Loops through sub-triangles created by fan triangulation.
+    \item \textbf{Line 108}: Constructs the Strain-Displacement matrix ($B$).
+    \item \textbf{Line 109}: Constructs the Constitutive matrix ($D$) for plane stress.
+    \item \textbf{Line 111}: Computes the element stiffness matrix $K_e = B^T D B \cdot t \cdot Area$.
+\end{itemize}
+
+\subsection{Boundary Conditions and Solving}
+\begin{lstlisting}[language=TypeScript]
+  const freeDOFs = Array.from({ length: numDOFs }, (_, i) => i).filter(i => !fixedDOFs.includes(i));
+  const K_ff = math.subset(K_global, math.index(freeDOFs, freeDOFs));
+  const F_f = math.subset(F_global, math.index(freeDOFs));
+  u_f = math.lusolve(K_ff, F_f) as math.Matrix;
+\end{lstlisting}
+\textbf{Detailed Breakdown}:
+\begin{itemize}
+    \item \textbf{Line 144}: Identifies all degrees of freedom that are NOT fixed by supports.
+    \item \textbf{Line 147-148}: Partitions the global matrix to isolate the equations for free nodes.
+    \item \textbf{Line 152}: Solves the reduced system of equations using LU decomposition to find nodal displacements.
+\end{itemize}
+
+\section{Local Deployment Guide}
+\subsection{Prerequisites}
+Ensure you have Node.js (v18+) and npm installed.
+
+\subsection{Installation}
+\begin{enumerate}
+    \item Download the source code.
+    \item Open a terminal in the project root.
+    \item Run \texttt{npm install} to fetch dependencies.
+\end{enumerate}
+
+\subsection{Development}
+Run \texttt{npm run dev} to start the Vite server. The app will be available at \texttt{http://localhost:3000}.
+
+\subsection{Production Build}
+Run \texttt{npm run build}. The static files will be generated in the \texttt{dist/} folder, ready for deployment to any web server.
+
+\end{document}

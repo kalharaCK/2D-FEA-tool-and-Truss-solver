@@ -1,0 +1,71 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{amsmath}
+
+\title{TrussSolver 2D: Tool Limitations and Constraints}
+\author{FEA Structural Engine Team}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\section{Introduction}
+While TrussSolver 2D is a powerful tool for structural analysis and educational purposes, it is important to understand its technical and theoretical limitations. This document outlines the constraints of the current implementation to ensure users apply the tool appropriately.
+
+\section{Theoretical Limitations}
+\subsection{Linear Elastic Analysis}
+The engine assumes all materials behave in a perfectly linear elastic manner. It does not account for:
+\begin{itemize}
+    \item \textbf{Plasticity}: Permanent deformation beyond the yield point.
+    \item \textbf{Material Non-linearity}: Non-linear stress-strain relationships.
+    \item \textbf{Fatigue}: Material degradation under cyclic loading.
+\end{itemize}
+
+\subsection{Small Displacement Theory}
+The solver utilizes infinitesimal strain theory. It is only accurate for small deflections. It does not account for:
+\begin{itemize}
+    \item \textbf{Geometric Non-linearity}: Large deformations where the change in geometry significantly affects internal forces (P-Delta effects).
+    \item \textbf{Buckling}: Critical buckling loads for slender compression members are not calculated.
+\end{itemize}
+
+\subsection{Static Analysis}
+The tool is strictly for static equilibrium. It cannot handle:
+\begin{itemize}
+    \item \textbf{Dynamic Loads}: Impact, seismic, or vibration analysis.
+    \item \textbf{Time-Dependent Effects}: Creep, shrinkage, or thermal expansion over time.
+\end{itemize}
+
+\section{Implementation Constraints}
+\subsection{Dimensionality}
+The tool is strictly 2D (X-Y plane). It cannot model or solve 3D space trusses or volumetric structures.
+
+\subsection{Loading Support}
+\begin{itemize}
+    \item \textbf{Point Loads Only}: Forces must be applied directly to nodes.
+    \item \textbf{No Distributed Loads}: Uniformly distributed loads (UDL) or varying pressures across members are not supported and must be manually converted to equivalent nodal forces.
+\end{itemize}
+
+\subsection{Mesh Elements}
+\begin{itemize}
+    \item \textbf{Convex Polygons}: The Fan Triangulation algorithm assumes convex polygons. Concave polygons may result in overlapping sub-triangles and incorrect stress results.
+    \item \textbf{CST Accuracy}: Constant Strain Triangles (CST) are first-order elements. They require a high mesh density to accurately capture steep stress gradients.
+\end{itemize}
+
+\section{Numerical and Performance Limits}
+\subsection{Node Count}
+While there is no hardcoded limit, performance degrades as the number of nodes increases:
+\begin{itemize}
+    \item \textbf{Optimal}: 1--300 nodes.
+    \item \textbf{Performance Drop}: 500+ nodes (due to $O(n^3)$ complexity of the LU decomposition solver).
+    \item \textbf{Browser Crash Risk}: 1,000+ nodes.
+\end{itemize}
+
+\subsection{Numerical Stability}
+Unstable structures (mechanisms) will result in a singular stiffness matrix. The tool detects this but does not provide automated structural optimization or support placement suggestions.
+
+\end{document}

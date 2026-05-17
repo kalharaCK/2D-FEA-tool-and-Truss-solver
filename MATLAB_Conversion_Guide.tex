@@ -1,0 +1,139 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{amsmath}
+
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+
+\lstset{
+    backgroundcolor=\color{backcolour},   
+    commentstyle=\color{codegreen},
+    keywordstyle=\color{magenta},
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codepurple},
+    basicstyle=\ttfamily\footnotesize,
+    breakatwhitespace=false,         
+    breaklines=true,                 
+    captionpos=b,                    
+    keepspaces=true,                 
+    numbers=left,                    
+    numbersep=5pt,                  
+    showspaces=false,                
+    showstringspaces=false,
+    showtabs=false,                  
+    tabsize=2
+}
+
+\title{TrussSolver 2D: MATLAB Conversion Guide}
+\author{FEA Structural Engine Team}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\section{Introduction}
+This guide provides a roadmap for converting the TrussSolver 2D web application into a standalone MATLAB GUI application using MATLAB App Designer.
+
+\section{Architecture Mapping}
+The web application's architecture maps directly to MATLAB's App Designer framework:
+
+\begin{table}[h]
+\centering
+\begin{tabular}{|l|l|}
+\hline
+\textbf{Web Component (React)} & \textbf{MATLAB Component} \\ \hline
+State (useState) & App Properties (Private) \\ \hline
+HTML Canvas & UIAxes Component \\ \hline
+Sidebar Inputs & UITable or Numeric Edit Fields \\ \hline
+TypeScript Engine & MATLAB Function (.m file) \\ \hline
+Tailwind CSS & Component Properties (Colors, Fonts) \\ \hline
+\end{tabular}
+\caption{Component Mapping}
+\end{table}
+
+\section{Core Solver Implementation}
+The core FEA logic has been translated into a MATLAB function. The primary difference is that MATLAB uses 1-based indexing, whereas TypeScript uses 0-based indexing.
+
+\subsection{Key Differences in Implementation}
+\begin{itemize}
+    \item \textbf{Matrix Operations}: MATLAB is natively optimized for matrix operations. The backslash operator (\texttt{\textbackslash}) is used for solving the linear system $Ku = F$, which is more efficient than \texttt{math.lusolve}.
+    \item \textbf{Data Structures}: Use \texttt{table} for nodes and elements to maintain readability and easy indexing.
+    \item \textbf{Containers}: Use \texttt{containers.Map} for node ID lookup, similar to the TypeScript \texttt{Map}.
+\end{itemize}
+
+\section{Building the GUI in App Designer}
+\subsection{Step 1: Layout}
+1. Open MATLAB and type \texttt{appdesigner}.
+2. Create a \textbf{2-Panel Layout}.
+3. In the \textbf{Left Panel}, add:
+   \begin{itemize}
+       \item \texttt{uitable} for Nodes (Columns: ID, X, Y, Fx, Fy, FixX, FixY).
+       \item \texttt{uitable} for Elements (Columns: ID, Node1, Node2, E, A, Rho).
+       \item \texttt{uibutton} labeled "Run Solver".
+   \end{itemize}
+4. In the \textbf{Right Panel}, add:
+   \begin{itemize}
+       \item \texttt{uiaxes} for visualization.
+       \item \texttt{uitable} for Results (Displacements, Forces).
+   \end{itemize}
+
+\subsection{Step 2: Coding the Logic}
+1. Create a private property \texttt{Nodes} and \texttt{Elements} in the app.
+2. In the "Run Solver" button callback:
+   \begin{lstlisting}[language=Matlab]
+   % Get data from tables
+   nodes = app.NodesTable.Data;
+   elements = app.ElementsTable.Data;
+   
+   % Call the solver
+   results = solveFEA(nodes, elements, []);
+   
+   % Update visualization
+   plotStructure(app.UIAxes, nodes, elements, results);
+   \end{lstlisting}
+
+\section{Visualization in MATLAB}
+Use the \texttt{line} or \texttt{plot} functions within the \texttt{UIAxes} to draw the structure. To show the deformed shape, simply add the scaled displacements to the original coordinates:
+\begin{lstlisting}[language=Matlab]
+x_def = nodes.x + results.displacements(1:2:end) * scale;
+y_def = nodes.y + results.displacements(2:2:end) * scale;
+\end{lstlisting}
+
+\section{Complete MATLAB App Implementation}
+I have provided a complete, professional-grade MATLAB App Designer implementation. This is structured as a single-class file (\texttt{TrussSolver2D\_App.m}) that you can run directly in MATLAB.
+
+\subsection{Included Files}
+\begin{itemize}
+    \item \textbf{TrussSolver2D\_App.m}: The main application class. It handles the UI layout, tables, buttons, and event callbacks.
+    \item \textbf{solveFEA.m}: The core structural engine (translated from TypeScript).
+    \item \textbf{plotStructure.m}: A dedicated visualization function for rendering the model and stress heatmaps in MATLAB.
+    \item \textbf{loadExample.m}: A helper function to populate the app with the "Plate with Hole" example data.
+\end{itemize}
+
+\subsection{How to Run the MATLAB App}
+1. Download all \texttt{.m} files from the \texttt{/docs} directory.
+2. Place them in the same folder on your local machine.
+3. Open MATLAB and navigate to that folder.
+4. In the MATLAB Command Window, type:
+   \begin{lstlisting}[language=Matlab]
+   app = TrussSolver2D_App;
+   \end{lstlisting}
+5. The GUI will open in a separate window, fully functional.
+
+\subsection{UI Mapping and Logic}
+The MATLAB app implements the following logic:
+\begin{itemize}
+    \item \textbf{Data Synchronization}: When you click "RUN SOLVER", the app automatically reads the current data from the \texttt{NodesTable} and \texttt{ElementsTable}, converts them into the required format, and passes them to the engine.
+    \item \textbf{Interactive Scaling}: The \texttt{ScaleSlider} allows you to adjust the deformation visualization in real-time without re-running the solver.
+    \item \textbf{Error Handling}: Uses \texttt{try-catch} blocks and \texttt{uialert} to provide user-friendly error messages if the structure is unstable or incorrectly defined.
+\end{itemize}
+
+\end{document}

@@ -1,0 +1,122 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+
+\lstset{
+    backgroundcolor=\color{backcolour},   
+    commentstyle=\color{codegreen},
+    keywordstyle=\color{magenta},
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codepurple},
+    basicstyle=\ttfamily\footnotesize,
+    breakatwhitespace=false,         
+    breaklines=true,                 
+    captionpos=b,                    
+    keepspaces=true,                 
+    numbers=left,                    
+    numbersep=5pt,                  
+    showspaces=false,                
+    showstringspaces=false,
+    showtabs=false,                  
+    tabsize=2
+}
+
+\title{Technical Documentation: TrussSolver 2D Structural Engine}
+\author{FEA Structural Engine Team}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\tableofcontents
+\newpage
+
+\section{Overview}
+TrussSolver 2D is a TypeScript-based structural analysis engine that implements the Finite Element Method (FEM) for 2D structures. It supports hybrid modeling using 1D truss elements and 2D polygonal mesh elements. The engine is designed for high performance within a browser environment, utilizing \texttt{mathjs} for matrix operations.
+
+\section{Data Structures and Interfaces}
+The engine's data model is defined by several key interfaces in \texttt{src/engine/fea.ts}.
+
+\subsection{Node Interface}
+Represents a point in 2D space with associated loads and constraints.
+\begin{lstlisting}[language=TypeScript]
+export interface Node {
+  id: number;
+  x: number; y: number;
+  fx: number; fy: number; // Applied forces
+  ux_fixed: boolean; uy_fixed: boolean; // Boundary conditions
+}
+\end{lstlisting}
+
+\subsection{Element Interfaces}
+The engine supports two types of structural elements:
+\begin{itemize}
+    \item \textbf{Element (Truss)}: A 1D member connecting two nodes.
+    \item \textbf{MeshElement}: A 2D polygonal region defined by 3 or more nodes.
+\end{itemize}
+
+\subsection{FEAResult Interface}
+The output of the \texttt{solveFEA} function.
+\begin{lstlisting}[language=TypeScript]
+export interface FEAResult {
+  displacements: number[]; // [u1x, u1y, u2x, u2y, ...]
+  reactions: number[]; // Reaction forces at fixed DOFs
+  memberForces: number[]; // Axial forces for truss members
+  memberStresses: number[]; // Axial stresses for truss members
+  meshStresses?: {
+    sigmaX: number; sigmaY: number; tauXY: number; vonMises: number;
+  }[][]; // Stress objects for each sub-triangle of each mesh element
+}
+\end{lstlisting}
+
+\section{The FEA Algorithm Flow}
+The \texttt{solveFEA} function follows a standard Direct Stiffness Method workflow:
+
+\subsection{1. Pre-processing and Mapping}
+The engine first creates a \texttt{nodeMap} to handle non-sequential user IDs. It then initializes the global stiffness matrix $[K]$ and force vector $\{F\}$.
+
+\subsection{2. Element Assembly}
+\subsubsection{Truss Assembly}
+For each truss member, the local stiffness matrix is rotated into global coordinates and added to $[K]$. Self-weight is calculated as a distributed load and applied as equivalent nodal forces in $\{F\}$.
+
+\subsubsection{Mesh Assembly (Triangulation)}
+Polygonal elements are decomposed into Constant Strain Triangles (CST) using Fan Triangulation. For each sub-triangle:
+\begin{enumerate}
+    \item Calculate area and $[B]$ matrix.
+    \item Construct material matrix $[D]$ (Plane Stress).
+    \item Compute $K_e = B^T D B \cdot t \cdot Area$.
+    \item Assemble into $[K]$.
+\end{enumerate}
+
+\subsection{3. Boundary Conditions and Solving}
+The system $[K]\{u\} = \{F\}$ is partitioned into free and fixed degrees of freedom. The reduced system is solved using LU decomposition:
+\begin{equation}
+    \{u_{free}\} = [K_{ff}]^{-1} \{F_{free}\}
+\end{equation}
+
+\subsection{4. Post-processing}
+\begin{itemize}
+    \item \textbf{Reactions}: Calculated as $\{R\} = [K]\{u\} - \{F\}$.
+    \item \textbf{Truss Forces}: Derived from the relative displacement of end nodes.
+    \item \textbf{Mesh Stresses}: Calculated at the centroid of each sub-triangle using the strain-displacement relationship $\{\sigma\} = [D][B]\{u_e\}$.
+\end{itemize}
+
+\section{Numerical Considerations}
+\begin{itemize}
+    \item \textbf{Singularity}: The engine checks for singular matrices, which indicate unstable structures.
+    \item \textbf{Precision}: Uses 64-bit floating-point precision provided by JavaScript.
+    \item \textbf{Units}: The engine is unit-agnostic, provided input values ($E, A, t, F, x, y$) are consistent.
+\end{itemize}
+
+\end{document}
