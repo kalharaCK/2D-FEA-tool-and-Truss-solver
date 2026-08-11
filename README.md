@@ -6,6 +6,12 @@
 
 A comprehensive, unified Finite Element Analysis (FEA) application built in MATLAB for the simulation and visualization of 2D structures. This tool supports Truss, Frame, and Plane Stress Mesh elements within a single interactive GUI.
 
+## 🎬 Demo
+
+<p align="center">
+  <img src="./Screen%20Recording%202026-07-01%20004347.gif" alt="2D FEA Tool and Truss Solver Demo" width="800">
+</p>
+
 ---
 
 ## 🚀 Key Features
